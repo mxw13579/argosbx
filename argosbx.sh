@@ -282,10 +282,7 @@ public_key_x=$(cat "$HOME/agsbx/xrk/public_key")
 short_id_x=$(cat "$HOME/agsbx/xrk/short_id")
 fi
 if [ -n "$xhp" ] || [ -n "$vxp" ] || [ -n "$vwp" ] || [ -n "$vlp" ]; then
-if [ "$pq" = "0" ] && [ -z "$vxp" ] && [ -z "$vwp" ]; then
-echo "none" > "$HOME/agsbx/xrk/dekey"
-echo "none" > "$HOME/agsbx/xrk/enkey"
-elif [ ! -e "$HOME/agsbx/xrk/dekey" ] || [ "$(cat "$HOME/agsbx/xrk/dekey" 2>/dev/null)" = "none" ]; then
+if [ ! -e "$HOME/agsbx/xrk/dekey" ] || [ "$(cat "$HOME/agsbx/xrk/dekey" 2>/dev/null)" = "none" ]; then
 vlkey=$("$HOME/agsbx/xray" vlessenc)
 dekey=$(echo "$vlkey" | grep '"decryption":' | sed -n '2p' | cut -d' ' -f2- | tr -d '"')
 enkey=$(echo "$vlkey" | grep '"encryption":' | sed -n '2p' | cut -d' ' -f2- | tr -d '"')
@@ -294,6 +291,15 @@ echo "$enkey" > "$HOME/agsbx/xrk/enkey"
 fi
 dekey=$(cat "$HOME/agsbx/xrk/dekey")
 enkey=$(cat "$HOME/agsbx/xrk/enkey")
+if [ "$pq" = "0" ]; then
+vl_dekey="none"
+vl_enkey="none"
+echo "0" > "$HOME/agsbx/xrk/pq_mode"
+else
+vl_dekey="$dekey"
+vl_enkey="$enkey"
+rm -f "$HOME/agsbx/xrk/pq_mode"
+fi
 fi
 
 if [ -n "$xhp" ]; then
@@ -520,10 +526,12 @@ if [ -n "$cdnym" ]; then
 echo "$cdnym" > "$HOME/agsbx/cdnym"
 echo "80系CDN或者回源CDN的host域名 (确保IP已解析在CF域名)：$cdnym"
 fi
+vw_listen="::"
+[ "$argo" = "vwpt" ] && [ -z "$cdnym" ] && vw_listen="127.0.0.1"
 cat >> "$HOME/agsbx/xr.json" <<EOF
     {
       "tag":"vless-ws",
-      "listen": "::",
+      "listen": "${vw_listen}",
       "port": ${port_vw},
       "protocol": "vless",
       "settings": {
@@ -574,7 +582,7 @@ cat >> "$HOME/agsbx/xr.json" <<EOF
                         "flow": "xtls-rprx-vision"
                     }
                 ],
-                "decryption": "${dekey}"
+                "decryption": "${vl_dekey}"
             },
             "streamSettings": {
                 "network": "tcp",
@@ -1651,14 +1659,15 @@ echo "- ${sxname}Xhttp-UDP-$hostname"
 }
 fi
 if grep reality-vision "$HOME/agsbx/xr.json" >/dev/null 2>&1; then
-echo "💣【 Vless-tcp-reality-enc 】节点信息如下："
+echo "💣【 Vless-tcp-reality 】节点信息如下："
 port_vl_re=$(cat "$HOME/agsbx/port_vl_re")
-vl_link="vless://$uuid@$server_ip:$port_vl_re?encryption=$enkey&flow=xtls-rprx-vision&security=reality&sni=$ym_vl_re&fp=chrome&pbk=$public_key_x&sid=$short_id_x&type=tcp&headerType=none#${sxname}vl-reality-enc-$hostname"
+[ -f "$HOME/agsbx/xrk/pq_mode" ] && vl_enkey="none" || vl_enkey="$enkey"
+vl_link="vless://$uuid@$server_ip:$port_vl_re?encryption=$vl_enkey&flow=xtls-rprx-vision&security=reality&sni=$ym_vl_re&fp=chrome&pbk=$public_key_x&sid=$short_id_x&type=tcp&headerType=none#${sxname}vl-reality-$hostname"
 echo "$vl_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$vl_link"
 echo
 clvlpt(){
-if [ "$enkey" = "none" ]; then
+if [ "$vl_enkey" = "none" ]; then
 cat <<EOF
 - name: ${sxname}vless-reality-enc-$hostname
   type: vless
@@ -1686,7 +1695,7 @@ cat <<EOF
   udp: true
   tls: true
   flow: xtls-rprx-vision
-  encryption: "$enkey"
+  encryption: "$vl_enkey"
   servername: $ym_vl_re                 
   reality-opts: 
     public-key: $public_key_x    

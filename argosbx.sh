@@ -1,10 +1,10 @@
 #!/bin/bash
 export LANG=en_US.UTF-8
 mkdir -p "$HOME/agsbx"
-url='https://raw.githubusercontent.com/yonggekkk/argosbx/main/argosbx.sh'
+url='https://raw.githubusercontent.com/mxw13579/argosbx/main/argosbx.sh'
 case "${*##* }" in list|del|upx|ups|upa|res) ;; *)
 cmd=""
-for v in agqc sub subid subpt snpt uuid vlpt vmpt vwpt hypt tupt xhpt vxpt anpt arpt sspt sopt nvpt xupt xcpt reym cdnym argo agn agk warp name oap cfip alns hyjpt; do
+for v in pq agqc sub subid subpt snpt uuid vlpt vmpt vwpt hypt tupt xhpt vxpt anpt arpt sspt sopt nvpt xupt xcpt reym cdnym argo agn agk warp name oap cfip alns hyjpt; do
 [ -n "${!v+x}" ] && cmd+="$v=\"${!v}\" "
 done
 main="bash <(curl -Ls $url)"
@@ -60,12 +60,37 @@ export ippz=${ippz:-''}
 export warp=${warp:-''}
 export name=${name:-''}
 export oap=${oap:-''}
+export pq=${pq:-''}
 v46url="https://icanhazip.com"
-agsbxurl="https://raw.githubusercontent.com/yonggekkk/argosbx/main/argosbx.sh"
+agsbxurl="https://raw.githubusercontent.com/mxw13579/argosbx/main/argosbx.sh"
+tune_kernel_net(){
+if [ "$EUID" -eq 0 ]; then
+modprobe tcp_bbr >/dev/null 2>&1 || true
+mkdir -p /etc/sysctl.d >/dev/null 2>&1 || true
+cat > /etc/sysctl.d/99-agsbx-tuning.conf <<'SYSEOF'
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.core.rmem_max = 33554432
+net.core.wmem_max = 33554432
+net.core.rmem_default = 262144
+net.core.wmem_default = 262144
+net.ipv4.udp_rmem_min = 16384
+net.ipv4.udp_wmem_min = 16384
+net.ipv4.tcp_rmem = 4096 131072 33554432
+net.ipv4.tcp_wmem = 4096 65536 33554432
+net.ipv4.tcp_fastopen = 3
+net.ipv4.tcp_mtu_probing = 1
+net.ipv4.tcp_slow_start_after_idle = 0
+net.core.somaxconn = 8192
+net.ipv4.tcp_max_syn_backlog = 8192
+SYSEOF
+sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-agsbx-tuning.conf >/dev/null 2>&1 || true
+fi
+}
 showmode(){
 [ -s "$HOME/agsbx/sh.txt" ] && echo "上次输入的完整脚本：$(cat "$HOME/agsbx/sh.txt")"
-echo "Argosbx脚本一键SSH命令生器在线网址：https://yonggekkk.github.io/argosbx/"
-echo "主脚本：bash <(curl -Ls https://raw.githubusercontent.com/yonggekkk/argosbx/main/argosbx.sh) 或 bash <(wget -qO- https://raw.githubusercontent.com/yonggekkk/argosbx/main/argosbx.sh)"
+echo "Argosbx增强版一键SSH命令生成器网址：https://mxw13579.github.io/argosbx/"
+echo "主脚本：bash <(curl -Ls https://raw.githubusercontent.com/mxw13579/argosbx/main/argosbx.sh) 或 bash <(wget -qO- https://raw.githubusercontent.com/mxw13579/argosbx/main/argosbx.sh)"
 echo "显示节点信息命令：agsbx list 【或者】 主脚本 list"
 echo "重置变量组命令：自定义各种协议变量组 agsbx rep 【或者】 自定义各种协议变量组 主脚本 rep"
 echo "更新脚本命令：原已安装的自定义各种协议变量组 主脚本 rep"
@@ -157,7 +182,7 @@ xs6|s6x) s1outtag=warp-out; s2outtag=direct; x1outtag=warp-out; x2outtag=warp-ou
 esac
 fi
 fi
-case "$warp" in *x4*) wxryx='ForceIPv4' ;; *x6*) wxryx='ForceIPv6' ;; *) wxryx='ForceIPv6v4' ;; esac
+case "$warp" in *x4*) wxryx='ForceIPv4' ;; *x6*) wxryx='ForceIPv6' ;; *) wxryx='ForceIPv4v6' ;; esac
 if command -v curl >/dev/null 2>&1; then
 curl -s4m5 -k "$v46url" >/dev/null 2>&1 && v4_ok=true
 elif command -v wget >/dev/null 2>&1; then
@@ -169,14 +194,31 @@ elif command -v wget >/dev/null 2>&1; then
 timeout 3 wget -6 --tries=2 -qO- "$v46url" >/dev/null 2>&1 && v6_ok=true
 fi
 if [ "$v4_ok" = true ] && [ "$v6_ok" = true ]; then
-case "$warp" in *s4*) sbyx='prefer_ipv4' ;; *) sbyx='prefer_ipv6' ;; esac
-case "$warp" in *x4*) xryx='ForceIPv4v6' ;; *x*) xryx='ForceIPv6v4' ;; *) xryx='ForceIPv6v4' ;; esac
+if [ "$ippz" = "6" ]; then
+local_sbyx='prefer_ipv6'; local_xryx='ForceIPv6v4'; local_cidr='"::/0", "0.0.0.0/0"'
+else
+local_sbyx='prefer_ipv4'; local_xryx='ForceIPv4v6'; local_cidr='"::/0", "0.0.0.0/0"'
+fi
 elif [ "$v4_ok" = true ] && [ "$v6_ok" != true ]; then
-case "$warp" in *s4*|x) sbyx='ipv4_only' ;; *) sbyx='prefer_ipv6' ;; esac
-case "$warp" in *x4*) xryx='ForceIPv4' ;; *x*) xryx='ForceIPv6v4' ;; *) xryx='ForceIPv4v6' ;; esac
+local_sbyx='ipv4_only'; local_xryx='ForceIPv4'; local_cidr='"0.0.0.0/0"'
 elif [ "$v4_ok" != true ] && [ "$v6_ok" = true ]; then
-case "$warp" in *s6*|x) sbyx='ipv6_only' ;; *) sbyx='prefer_ipv4' ;; esac
-case "$warp" in *x6*) xryx='ForceIPv6' ;; *x*) xryx='ForceIPv4v6' ;; *) xryx='ForceIPv6v4' ;; esac
+local_sbyx='ipv6_only'; local_xryx='ForceIPv6'; local_cidr='"::/0"'
+else
+local_sbyx='prefer_ipv4'; local_xryx='ForceIPv4v6'; local_cidr='"::/0", "0.0.0.0/0"'
+fi
+# direct 出站始终按本机真实 IPv4/IPv6 栈能力设置，杜绝纯 IPv4 机器被误设为 prefer_ipv6 / ForceIPv4v6 导致 AAAA 空等与连接卡死
+xryx="$local_xryx"
+if [ "$wap" != "warp" ]; then
+sbyx="$local_sbyx"
+sip="$local_cidr"
+xip="$local_cidr"
+else
+case "$warp" in
+x|x4|x6) sbyx="$local_sbyx"; sip="$local_cidr" ;;
+*s4*) [ "$v6_ok" = true ] && [ "$s2outtag" = "direct" ] && sbyx='prefer_ipv4' || sbyx='ipv4_only' ;;
+*s6*) [ "$v4_ok" = true ] && [ "$s2outtag" = "direct" ] && sbyx='prefer_ipv6' || sbyx='ipv6_only' ;;
+*) sbyx='prefer_ipv4' ;;
+esac
 fi
 }
 upxray(){
@@ -222,7 +264,7 @@ EOF
 insuuid
 if [ -n "$xhp" ] || [ -n "$vlp" ]; then
 if [ -z "$ym_vl_re" ]; then
-ym_vl_re=apple.com
+ym_vl_re=www.amd.com
 fi
 echo "$ym_vl_re" > "$HOME/agsbx/ym_vl_re"
 echo "Reality域名：$ym_vl_re"
@@ -240,7 +282,10 @@ public_key_x=$(cat "$HOME/agsbx/xrk/public_key")
 short_id_x=$(cat "$HOME/agsbx/xrk/short_id")
 fi
 if [ -n "$xhp" ] || [ -n "$vxp" ] || [ -n "$vwp" ] || [ -n "$vlp" ]; then
-if [ ! -e "$HOME/agsbx/xrk/dekey" ]; then
+if [ "$pq" = "0" ] && [ -z "$vxp" ] && [ -z "$vwp" ]; then
+echo "none" > "$HOME/agsbx/xrk/dekey"
+echo "none" > "$HOME/agsbx/xrk/enkey"
+elif [ ! -e "$HOME/agsbx/xrk/dekey" ] || [ "$(cat "$HOME/agsbx/xrk/dekey" 2>/dev/null)" = "none" ]; then
 vlkey=$("$HOME/agsbx/xray" vlessenc)
 dekey=$(echo "$vlkey" | grep '"decryption":' | sed -n '2p' | cut -d' ' -f2- | tr -d '"')
 enkey=$(echo "$vlkey" | grep '"encryption":' | sed -n '2p' | cut -d' ' -f2- | tr -d '"')
@@ -566,7 +611,7 @@ cat > "$HOME/agsbx/sb.json" <<EOF
 {
 "log": {
     "disabled": false,
-    "level": "info",
+    "level": "warn",
     "timestamp": true
   },
   "inbounds": [
@@ -676,7 +721,7 @@ fi
 if [ -n "$arp" ]; then
 arp=arpt
 if [ -z "$ym_vl_re" ]; then
-ym_vl_re=apple.com
+ym_vl_re=www.amd.com
 fi
 echo "$ym_vl_re" > "$HOME/agsbx/ym_vl_re"
 echo "Reality域名：$ym_vl_re"
@@ -959,6 +1004,8 @@ After=network.target
 [Service]
 Type=simple
 NoNewPrivileges=yes
+LimitNOFILE=1048576
+LimitNPROC=65535
 TimeoutStartSec=0
 ExecStart=/root/agsbx/xray run -c /root/agsbx/xr.json
 Restart=on-failure
@@ -1050,6 +1097,8 @@ After=network.target
 [Service]
 Type=simple
 NoNewPrivileges=yes
+LimitNOFILE=1048576
+LimitNPROC=65535
 TimeoutStartSec=0
 ExecStart=/root/agsbx/sing-box run -c /root/agsbx/sb.json
 Restart=on-failure
@@ -1084,6 +1133,7 @@ fi
 fi
 }
 ins(){
+tune_kernel_net
 if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ]; then
 installxray
 warpsx
@@ -1608,6 +1658,24 @@ echo "$vl_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$vl_link"
 echo
 clvlpt(){
+if [ "$enkey" = "none" ]; then
+cat <<EOF
+- name: ${sxname}vless-reality-enc-$hostname
+  type: vless
+  server: $server_ip
+  port: $port_vl_re
+  uuid: $uuid
+  network: tcp
+  udp: true
+  tls: true
+  flow: xtls-rprx-vision
+  servername: $ym_vl_re
+  reality-opts:
+    public-key: $public_key_x
+    short-id: $short_id_x
+  client-fingerprint: chrome
+EOF
+else
 cat <<EOF
 - name: ${sxname}vless-reality-enc-$hostname               
   type: vless
@@ -1626,6 +1694,7 @@ cat <<EOF
     support-x25519mlkem768: true
   client-fingerprint: chrome
 EOF
+fi
 }
 clvlpt1(){
 echo "- ${sxname}vless-reality-enc-$hostname"
@@ -2677,6 +2746,7 @@ fi
 echo "Cloudflared-argo内核更新完成" && sleep 2 && cip
 exit
 elif [ "$1" = "res" ]; then
+tune_kernel_net
 for P in /proc/[0-9]*; do
 [ -L "$P/exe" ] || continue
 TARGET=$(readlink -f "$P/exe" 2>/dev/null) || continue

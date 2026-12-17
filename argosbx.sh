@@ -1023,6 +1023,7 @@ StandardError=journal
 [Install]
 WantedBy=multi-user.target
 EOF
+chcon -t bin_t /root/agsbx/xray >/dev/null 2>&1 || true
 systemctl daemon-reload >/dev/null 2>&1
 systemctl enable xr >/dev/null 2>&1
 systemctl start xr >/dev/null 2>&1
@@ -1116,6 +1117,7 @@ StandardError=journal
 [Install]
 WantedBy=multi-user.target
 EOF
+chcon -t bin_t /root/agsbx/sing-box >/dev/null 2>&1 || true
 systemctl daemon-reload >/dev/null 2>&1
 systemctl enable sb >/dev/null 2>&1
 systemctl start sb >/dev/null 2>&1
@@ -1186,6 +1188,7 @@ RestartSec=5s
 [Install]
 WantedBy=multi-user.target
 EOF
+chcon -t bin_t /root/agsbx/cloudflared >/dev/null 2>&1 || true
 systemctl daemon-reload >/dev/null 2>&1
 systemctl enable argo >/dev/null 2>&1
 systemctl start argo >/dev/null 2>&1
